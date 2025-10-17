@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perfect AI Monitoring System</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/face-detection@1.0.2/dist/face-detection.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem;
+            text-align: center;
+            color: white;
+        }
+        .container {
+            display: flex;
+            gap: 2rem;
+            padding: 2rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        .video-section {
+            flex: 2;
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+        }
+        .video-header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+        }
+        .video-container {
+            position: relative;
+            background: #000;
+            aspect-ratio: 16/9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .video-element { 
+            width: 100% !important; 
+            height: 100% !important; 
+            object-fit: cover;
+            display: block;
+            position: relative;
+            z-index: 0;
+            background: #000;
+            visibility: visible;
+            opacity: 1;
+        }
+        .canvas-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .video-placeholder {
+            color: #888;
+            text-align: center;
+            padding: 3rem;
+        }
+        .controls {
+            padding: 1.5rem;
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+            background: #f8f9fa;
+        }
+        .control-panel {
+            flex: 1;
+            background: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+            max-height: calc(100vh - 4rem);
+            overflow-y: auto;
+        }
+        .status-card {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+            border-radius: 12px;
+            padding: 1.2rem;
+            margin-bottom: 1rem;
+            border-left: 5px solid #28a745;
+        }
+        .status-card.warning { border-left-color: #ffc107; background: linear-gradient(135deg, #fff3cd 0%, #ffe69c 100%); }
+        .status-card.error { border-left-color: #dc3545; background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%); }
+        .btn {
+            padding: 0.85rem 1.8rem;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .btn-primary { background: linear-gradient(135deg, #007bff 0%, #0056b3 100%); color: white; }
+        .btn-danger { background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); color: white; }
+        .btn-success { background: linear-gradient(135deg, #28a745 0%, #218838 100%); color: white; }
+        .btn-warning { background: linear-gradient(135deg, #ffc107 0%, #e0a800 100%); color: #212529; }
+        .btn-info { background: linear-gradient(135deg, #17a2b8 0%, #138496 100%); color: white; }
+        .btn:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 1.2rem;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-radius: 12px;
+        }
+        .stat-value { font-size: 1.8rem; font-weight: bold; color: #667eea; }
+        .stat-label { font-size: 0.85rem; color: #666; margin-top: 0.4rem; }
+        .event-log {
+            max-height: 220px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 1rem;
+            background: #f8f9fa;
+            margin-top: 1rem;
+        }
+        .event-item { padding: 0.7rem; border-bottom: 1px solid #e9ecef; font-size: 0.9rem; margin-bottom: 0.5rem; }
+        .event-item.violation { background: #f8d7da; border-left: 4px solid #dc3545; padding-left: 1rem; }
+        .event-item.warning { background: #fff3cd; border-left: 4px solid #ffc107; padding-left: 1rem; }
+        .event-item.success { background: #d4edda; border-left: 4px solid #28a745; padding-left: 1rem; }
+        .event-item.object { background: #ffe5e5; border-left: 4px solid #ff6b6b; padding-left: 1rem; }
+        .event-timestamp { color: #6c757d; font-size: 0.75rem; }
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            z-index: 1001;
+            max-width: 380px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.4s ease;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(120%); }
+            to { transform: translateX(0); }
+        }
+        .notification.success { background: linear-gradient(135deg, #28a745 0%, #218838 100%); }
+        .notification.error { background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); }
+        .notification.warning { background: linear-gradient(135deg, #ffc107 0%, #e0a800 100%); color: #212529; }
+        .info-box {
+            border-radius: 10px;
+            padding: 1rem;
+            margin: 0.8rem 0;
+            font-size: 0.9rem;
+        }
+        .info-box.object { background: linear-gradient(135deg, #fff3cd 0%, #ffe69c 100%); border: 2px solid #ffc107; }
+        .detected-list {
+            background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
+            border: 2px solid #dc3545;
+            border-radius: 10px;
+            padding: 1rem;
+            margin: 0.8rem 0;
+        }
+        .object-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+            color: white;
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            margin: 0.3rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .sensitivity-control {
+            background: linear-gradient(135deg, #e7f3ff 0%, #d4e9ff 100%);
+            border: 2px solid #007bff;
+            border-radius: 10px;
+            padding: 1rem;
+            margin: 0.8rem 0;
+        }
+        .sensitivity-slider { width: 100%; height: 8px; margin: 0.8rem 0; }
+        .screenshot-section {
+            background: linear-gradient(135deg, #e8f4f8 0%, #d4e9f2 100%);
+            border: 2px solid #17a2b8;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-top: 1rem;
+        }
+        .screenshot-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        .screenshot-item {
+            border: 2px solid #dee2e6;
+            border-radius: 10px;
+            overflow: hidden;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .screenshot-item:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
+        .screenshot-img { width: 100%; height: 90px; object-fit: cover; }
+        .screenshot-info { padding: 0.6rem; font-size: 0.8rem; }
+        .screenshot-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 2rem;
+        }
+        .screenshot-modal-content {
+            background: white;
+            border-radius: 15px;
+            padding: 2rem;
+            max-width: 90%;
+            max-height: 90%;
+            overflow: auto;
+            position: relative;
+        }
+        .screenshot-modal img { max-width: 100%; height: auto; border-radius: 10px; }
+        .modal-close {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            font-size: 1.2rem;
+        }
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 1rem auto;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .tech-stack {
+            background: linear-gradient(135deg, #f3e5f5 0%, #e1bee7 100%);
+            border: 2px solid #9c27b0;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-top: 1rem;
+            font-size: 0.85rem;
+        }
+        .screen-capture-status {
+            background: linear-gradient(135deg, #d1ecf1 0%, #bee5eb 100%);
+            border: 2px solid #17a2b8;
+            border-radius: 10px;
+            padding: 0.8rem;
+            margin: 0.5rem 0;
+            font-size: 0.9rem;
+        }
+        .performance-indicator {
+            background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+            border: 2px solid #4caf50;
+            border-radius: 10px;
+            padding: 0.8rem;
+            margin: 0.5rem 0;
+            font-size: 0.85rem;
+        }
+        @media (max-width: 768px) {
+            .container { flex-direction: column; padding: 1rem; gap: 1rem; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .screenshot-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        class ScreenshotService {
+            constructor() {
+                this.screenStream = null;
+                this.screenVideoElement = null;
+            }
+
+            async initializeScreenCapture() {
+                try {
+                    this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+                        video: { mediaSource: 'screen' }, audio: false
+                    });
+                    this.screenVideoElement = document.createElement('video');
+                    this.screenVideoElement.srcObject = this.screenStream;
+                    this.screenVideoElement.style.display = 'none';
+                    document.body.appendChild(this.screenVideoElement);
+                    return new Promise((resolve) => {
+                        this.screenVideoElement.onloadedmetadata = () => {
+                            this.screenVideoElement.play();
+                            resolve(true);
+                        };
+                    });
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            captureVideoFrame(videoElement, canvasElement, type = 'camera') {
+                try {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+                    if (type === 'camera') {
+                        canvas.width = videoElement.videoWidth || 640;
+                        canvas.height = videoElement.videoHeight || 480;
+                        ctx.drawImage(videoElement, 0, 0, canvas.width, canvas.height);
+                        if (canvasElement) {
+                            ctx.drawImage(canvasElement, 0, 0, canvas.width, canvas.height);
+                        }
+                    } else if (type === 'screen' && this.screenVideoElement) {
+                        canvas.width = this.screenVideoElement.videoWidth;
+                        canvas.height = this.screenVideoElement.videoHeight;
+                        ctx.drawImage(this.screenVideoElement, 0, 0, canvas.width, canvas.height);
+                    }
+                    return canvas.toDataURL('image/jpeg', 0.85);
+                } catch (error) {
+                    return null;
+                }
+            }
+
+            stopScreenCapture() {
+                if (this.screenStream) {
+                    this.screenStream.getTracks().forEach(track => track.stop());
+                    this.screenStream = null;
+                }
+                if (this.screenVideoElement) {
+                    document.body.removeChild(this.screenVideoElement);
+                    this.screenVideoElement = null;
+                }
+            }
+        }
+
+        class FaceDetectionService {
+            constructor() {
+                this.model = null;
+                this.isInitialized = false;
+            }
+
+            async initialize() {
+                try {
+                    this.model = await faceDetection.createDetector(
+                        faceDetection.SupportedModels.MediaPipeFaceDetector,
+                        { runtime: 'tfjs', modelType: 'short', maxFaces: 10 }
+                    );
+                    this.isInitialized = true;
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            async detectFaces(videoElement) {
+                if (!this.isInitialized || !this.model || !videoElement) {
+                    return { faces: [], facesCount: 0, faceDetected: false };
+                }
+                try {
+                    const faces = await this.model.estimateFaces(videoElement);
+                    return {
+                        faces: faces || [],
+                        facesCount: faces ? faces.length : 0,
+                        faceDetected: faces && faces.length > 0
+                    };
+                } catch (error) {
+                    return { faces: [], facesCount: 0, faceDetected: false };
+                }
+            }
+        }
+
+        class PerfectObjectDetectionService {
+            constructor() {
+                this.model = null;
+                this.isInitialized = false;
+                this.prohibitedMap = {
+                    'cell_phone': ['cell phone', 'mobile', 'phone', 'smartphone'],
+                    'laptop': ['laptop', 'notebook', 'computer'],
+                    'keyboard': ['keyboard'],
+                    'mouse': ['mouse'],
+                    'book': ['book'],
+                    'remote': ['remote'],
+                    'tv': ['tv', 'television', 'monitor'],
+                    'tablet': ['tablet']
+                };
+            }
+
+            async initialize() {
+                try {
+                    await tf.setBackend('webgl');
+                    await tf.ready();
+                    this.model = await cocoSsd.load({ base: 'mobilenet_v2' });
+                    this.isInitialized = true;
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            }
+
+            getCategoryKey(className) {
+                const normalized = className.toLowerCase().trim();
+                for (const [key, aliases] of Object.entries(this.prohibitedMap)) {
+                    if (aliases.some(alias => normalized.includes(alias) || alias.includes(normalized))) {
+                        return key;
+                    }
+                }
+                return null;
+            }
+
+            async detectObjects(videoElement, sensitivity = 0.25) {
+                if (!this.isInitialized || !this.model || !videoElement) {
+                    return { objects: [], prohibitedByCategory: new Map() };
+                }
+                
+                try {
+                    const predictions = await this.model.detect(videoElement, 100, sensitivity);
+                    const prohibitedByCategory = new Map();
+                    
+                    predictions.forEach(pred => {
+                        const categoryKey = this.getCategoryKey(pred.class);
+                        if (categoryKey && pred.score >= (sensitivity * 0.8)) {
+                            if (!prohibitedByCategory.has(categoryKey)) {
+                                prohibitedByCategory.set(categoryKey, []);
+                            }
+                            prohibitedByCategory.get(categoryKey).push({
+                                class: pred.class,
+                                score: pred.score,
+                                bbox: pred.bbox,
+                                categoryKey: categoryKey
+                            });
+                        }
+                    });
+                    
+                    return { objects: predictions, prohibitedByCategory };
+                } catch (error) {
+                    return { objects: [], prohibitedByCategory: new Map() };
+                }
+            }
+        }
+
+        function useNotifications() {
+            const [notifications, setNotifications] = useState([]);
+            const addNotification = useCallback((message, type = 'info', duration = 5000) => {
+                const id = Date.now() + Math.random();
+                setNotifications(prev => [...prev, { id, message, type }]);
+                setTimeout(() => {
+                    setNotifications(prev => prev.filter(n => n.id !== id));
+                }, duration);
+            }, []);
+            return { notifications, addNotification };
+        }
+
+        function PerfectMonitoringApp() {
+            const [isMonitoring, setIsMonitoring] = useState(false);
+            const [cameraActive, setCameraActive] = useState(false);
+            const [isInitializing, setIsInitializing] = useState(false);
+            const [screenCaptureEnabled, setScreenCaptureEnabled] = useState(false);
+            const [detectionSensitivity, setDetectionSensitivity] = useState(0.25);
+            
+            const [faces, setFaces] = useState([]);
+            const [facesCount, setFacesCount] = useState(0);
+            const [facePresent, setFacePresent] = useState(false);
+            const [prohibitedByCategory, setProhibitedByCategory] = useState(new Map());
+            
+            const [sessionTime, setSessionTime] = useState(0);
+            const [warningsCount, setWarningsCount] = useState(0);
+            const [violationsCount, setViolationsCount] = useState(0);
+            const [objectViolationsCount, setObjectViolationsCount] = useState(0);
+            const [screenshotsCount, setScreenshotsCount] = useState(0);
+            const [fps, setFps] = useState(0);
+            
+            const [status, setStatus] = useState('Ready');
+            const [statusType, setStatusType] = useState('normal');
+            const [events, setEvents] = useState([]);
+            const [screenshots, setScreenshots] = useState([]);
+            const [selectedScreenshot, setSelectedScreenshot] = useState(null);
+            
+            const videoRef = useRef(null);
+            const canvasRef = useRef(null);
+            const streamRef = useRef(null);
+            const faceServiceRef = useRef(null);
+            const objectServiceRef = useRef(null);
+            const screenshotServiceRef = useRef(null);
+            const sessionStartRef = useRef(null);
+            const violationTimersRef = useRef({ faceAbsent: null, multiplePersons: null, objects: {} });
+            const violationCooldownRef = useRef({});
+            const fpsCounterRef = useRef({ frames: 0, lastTime: Date.now() });
+            const detectionIntervalRef = useRef(null);
+            const drawIntervalRef = useRef(null);
+            
+            const { notifications, addNotification } = useNotifications();
+            
+            useEffect(() => {
+                const init = async () => {
+                    setIsInitializing(true);
+                    setStatus('Loading AI Models...');
+                    try {
+                        faceServiceRef.current = new FaceDetectionService();
+                        objectServiceRef.current = new PerfectObjectDetectionService();
+                        screenshotServiceRef.current = new ScreenshotService();
+                        
+                        const [faceOk, objectOk] = await Promise.all([
+                            faceServiceRef.current.initialize(),
+                            objectServiceRef.current.initialize()
+                        ]);
+                        
+                        if (faceOk && objectOk) {
+                            setStatus('✓ All Systems Ready');
+                            addNotification('Face & Object Detection Ready', 'success');
+                        } else {
+                            throw new Error('Initialization Failed');
+                        }
+                    } catch (error) {
+                        setStatus('Initialization Failed');
+                        setStatusType('error');
+                        addNotification('Error loading AI models', 'error');
+                    }
+                    setIsInitializing(false);
+                };
+                setTimeout(init, 500);
+                
+                return () => {
+                    if (streamRef.current) {
+                        streamRef.current.getTracks().forEach(t => t.stop());
+                    }
+                    if (screenshotServiceRef.current) {
+                        screenshotServiceRef.current.stopScreenCapture();
+                    }
+                    if (detectionIntervalRef.current) {
+                        clearInterval(detectionIntervalRef.current);
+                    }
+                    if (drawIntervalRef.current) {
+                        clearInterval(drawIntervalRef.current);
+                    }
+                };
+            }, []);
+            
+            useEffect(() => {
+                let interval;
+                if (isMonitoring && sessionStartRef.current) {
+                    interval = setInterval(() => {
+                        const elapsed = Math.floor((Date.now() - sessionStartRef.current) / 1000);
+                        setSessionTime(elapsed);
+                    }, 1000);
+                }
+                return () => clearInterval(interval);
+            }, [isMonitoring]);
+            
+            useEffect(() => {
+                if (detectionIntervalRef.current) {
+                    clearInterval(detectionIntervalRef.current);
+                    detectionIntervalRef.current = null;
+                }
+                if (drawIntervalRef.current) {
+                    clearInterval(drawIntervalRef.current);
+                    drawIntervalRef.current = null;
+                }
+                
+                if (cameraActive && isMonitoring) {
+                    let lastFaceResult = { faces: [], facesCount: 0, faceDetected: false };
+                    let lastObjectResult = { objects: [], prohibitedByCategory: new Map() };
+                    
+                    detectionIntervalRef.current = setInterval(async () => {
+                        if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0 && videoRef.current.videoHeight > 0) {
+                            const video = videoRef.current;
+                            
+                            try {
+                                const faceResult = await faceServiceRef.current.detectFaces(video);
+                                lastFaceResult = faceResult;
+                                setFaces(faceResult.faces);
+                                setFacesCount(faceResult.facesCount);
+                                setFacePresent(faceResult.faceDetected);
+                                
+                                const currentObjectResult = await objectServiceRef.current.detectObjects(video, detectionSensitivity);
+                                lastObjectResult = currentObjectResult;
+                                setProhibitedByCategory(currentObjectResult.prohibitedByCategory);
+                                
+                                await checkViolations(faceResult, currentObjectResult);
+                                
+                                const counter = fpsCounterRef.current;
+                                counter.frames++;
+                                const now = Date.now();
+                                if (now - counter.lastTime >= 1000) {
+                                    setFps(counter.frames);
+                                    counter.frames = 0;
+                                    counter.lastTime = now;
+                                }
+                            } catch (err) {
+                                console.error('Detection error:', err);
+                            }
+                        }
+                    }, 100);
+                    
+                    drawIntervalRef.current = setInterval(() => {
+                        if (videoRef.current && videoRef.current.readyState >= 2) {
+                            drawOverlays(lastFaceResult, lastObjectResult);
+                        }
+                    }, 50);
+                }
+                
+                return () => {
+                    if (detectionIntervalRef.current) {
+                        clearInterval(detectionIntervalRef.current);
+                    }
+                    if (drawIntervalRef.current) {
+                        clearInterval(drawIntervalRef.current);
+                    }
+                };
+            }, [cameraActive, isMonitoring, detectionSensitivity]);
+            
+            const captureScreenshot = useCallback(async (reason, type = 'warning') => {
+                if (!screenshotServiceRef.current) return;
+                
+                const timestamp = new Date().toISOString();
+                const newScreenshots = [];
+                
+                if (videoRef.current) {
+                    const cameraShot = screenshotServiceRef.current.captureVideoFrame(videoRef.current, canvasRef.current, 'camera');
+                    if (cameraShot) {
+                        newScreenshots.push({
+                            id: `cam_${timestamp}`,
+                            type: 'camera',
+                            reason,
+                            timestamp,
+                            dataUrl: cameraShot,
+                            eventType: type
+                        });
+                    }
+                }
+                
+                if (screenCaptureEnabled) {
+                    const screenShot = screenshotServiceRef.current.captureVideoFrame(null, null, 'screen');
+                    if (screenShot) {
+                        newScreenshots.push({
+                            id: `screen_${timestamp}`,
+                            type: 'screen',
+                            reason,
+                            timestamp,
+                            dataUrl: screenShot,
+                            eventType: type
+                        });
+                    }
+                }
+                
+                if (newScreenshots.length > 0) {
+                    setScreenshots(prev => [...newScreenshots, ...prev]);
+                    setScreenshotsCount(prev => prev + newScreenshots.length);
+                    const types = newScreenshots.map(s => s.type).join(' + ');
+                    addEvent(`📸 Screenshot(s) captured (${types})`, 'success');
+                    addNotification(`Screenshot saved: ${types}`, 'success', 3000);
+                }
+            }, [screenCaptureEnabled]);
+            
+            const checkViolations = async (faceResult, objectResult) => {
+                const timers = violationTimersRef.current;
+                const cooldowns = violationCooldownRef.current;
+                const now = Date.now();
+                let hasViolation = false;
+                
+                if (objectResult.prohibitedByCategory.size > 0) {
+                    hasViolation = true;
+                    objectResult.prohibitedByCategory.forEach((objects, category) => {
+                        const lastViolation = cooldowns[category] || 0;
+                        if (now - lastViolation > 1000) {
+                            if (!timers.objects[category]) {
+                                const names = objects.map(o => `${o.class.toUpperCase()} ${Math.round(o.score * 100)}%`).join(', ');
+                                const reason = `${category.replace('_', ' ').toUpperCase()}: ${names}`;
+                                
+                                captureScreenshot(reason, 'violation');
+                                
+                                setObjectViolationsCount(prev => prev + 1);
+                                setViolationsCount(prev => prev + 1);
+                                addEvent(`🚨 ${reason}`, 'object');
+                                addNotification(`VIOLATION: ${reason}`, 'error', 8000);
+                                
+                                cooldowns[category] = Date.now();
+                                timers.objects[category] = true;
+                            }
+                        }
+                    });
+                    
+                    const allCategories = Array.from(objectResult.prohibitedByCategory.keys())
+                        .map(c => c.replace('_', ' ').toUpperCase()).join(' + ');
+                    setStatus(`🚨 ${allCategories} DETECTED`);
+                    setStatusType('error');
+                    
+                    Object.keys(timers.objects).forEach(category => {
+                        if (!objectResult.prohibitedByCategory.has(category)) {
+                            delete timers.objects[category];
+                        }
+                    });
+                } else {
+                    Object.keys(timers.objects).forEach(category => {
+                        delete timers.objects[category];
+                    });
+                }
+                
+                if (faceResult.facesCount > 1) {
+                    if (!hasViolation) {
+                        setStatus(`⚠️ ${faceResult.facesCount} People Detected`);
+                        setStatusType('error');
+                    }
+                    if (!timers.multiplePersons) {
+                        timers.multiplePersons = setTimeout(async () => {
+                            setViolationsCount(prev => prev + 1);
+                            const reason = `Multiple people: ${faceResult.facesCount} people detected`;
+                            addEvent(`⚠️ VIOLATION: ${reason}`, 'violation');
+                            addNotification(reason, 'error');
+                            await captureScreenshot(reason, 'violation');
+                            timers.multiplePersons = null;
+                        }, 1000);
+                    }
+                    if (timers.faceAbsent) {
+                        clearTimeout(timers.faceAbsent);
+                        timers.faceAbsent = null;
+                    }
+                } else if (!faceResult.faceDetected) {
+                    if (!hasViolation) {
+                        setStatus('⚠️ No Face Detected');
+                        setStatusType('warning');
+                    }
+                    if (!timers.faceAbsent) {
+                        timers.faceAbsent = setTimeout(async () => {
+                            setWarningsCount(prev => prev + 1);
+                            const reason = 'Face absent for 2+ seconds';
+                            addEvent(`⚠️ WARNING: ${reason}`, 'warning');
+                            addNotification(reason, 'warning');
+                            await captureScreenshot(reason, 'warning');
+                            timers.faceAbsent = null;
+                        }, 2000);
+                    }
+                    if (timers.multiplePersons) {
+                        clearTimeout(timers.multiplePersons);
+                        timers.multiplePersons = null;
+                    }
+                } else {
+                    if (!hasViolation) {
+                        setStatus('✅ All Clear - Monitoring Active');
+                        setStatusType('normal');
+                    }
+                    if (timers.faceAbsent) {
+                        clearTimeout(timers.faceAbsent);
+                        timers.faceAbsent = null;
+                    }
+                    if (timers.multiplePersons) {
+                        clearTimeout(timers.multiplePersons);
+                        timers.multiplePersons = null;
+                    }
+                }
+            };
+            
+            const drawOverlays = useCallback((faceResult, objectResult) => {
+                if (!canvasRef.current || !videoRef.current) return;
+                const canvas = canvasRef.current;
+                const video = videoRef.current;
+                
+                if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+                    return;
+                }
+                
+                const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true, willReadFrequently: false });
+                
+                const videoWidth = video.videoWidth;
+                const videoHeight = video.videoHeight;
+                
+                if (canvas.width !== videoWidth || canvas.height !== videoHeight) {
+                    canvas.width = videoWidth;
+                    canvas.height = videoHeight;
+                }
+                
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                if (objectResult.prohibitedByCategory.size > 0) {
+                    objectResult.prohibitedByCategory.forEach((objects) => {
+                        objects.forEach((obj) => {
+                            const [x, y, w, h] = obj.bbox;
+                            
+                            ctx.fillStyle = 'rgba(255, 0, 0, 0.25)';
+                            ctx.fillRect(x, y, w, h);
+                            
+                            ctx.strokeStyle = '#ff0000';
+                            ctx.lineWidth = 6;
+                            ctx.strokeRect(x, y, w, h);
+                            
+                            ctx.strokeStyle = '#ffff00';
+                            ctx.lineWidth = 3;
+                            ctx.setLineDash([8, 4]);
+                            ctx.strokeRect(x - 3, y - 3, w + 6, h + 6);
+                            ctx.setLineDash([]);
+                            
+                            const cornerSize = 20;
+                            ctx.strokeStyle = '#ffff00';
+                            ctx.lineWidth = 4;
+                            
+                            ctx.beginPath();
+                            ctx.moveTo(x, y + cornerSize);
+                            ctx.lineTo(x, y);
+                            ctx.lineTo(x + cornerSize, y);
+                            ctx.stroke();
+                            
+                            ctx.beginPath();
+                            ctx.moveTo(x + w - cornerSize, y);
+                            ctx.lineTo(x + w, y);
+                            ctx.lineTo(x + w, y + cornerSize);
+                            ctx.stroke();
+                            
+                            ctx.beginPath();
+                            ctx.moveTo(x, y + h - cornerSize);
+                            ctx.lineTo(x, y + h);
+                            ctx.lineTo(x + cornerSize, y + h);
+                            ctx.stroke();
+                            
+                            ctx.beginPath();
+                            ctx.moveTo(x + w - cornerSize, y + h);
+                            ctx.lineTo(x + w, y + h);
+                            ctx.lineTo(x + w, y + h - cornerSize);
+                            ctx.stroke();
+                            
+                            const label = `🚨 ${obj.class.toUpperCase()} ${Math.round(obj.score * 100)}%`;
+                            ctx.font = 'bold 18px Arial';
+                            const txtWidth = ctx.measureText(label).width;
+                            ctx.fillStyle = 'rgba(220, 53, 69, 0.95)';
+                            ctx.fillRect(x, Math.max(y - 35, 0), txtWidth + 20, 35);
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillText(label, x + 10, Math.max(y - 10, 20));
+                        });
+                    });
+                }
+                
+                faceResult.faces.forEach((face, idx) => {
+                    const box = face.box;
+                    if (box) {
+                        const color = faceResult.facesCount === 1 ? '#00ff00' : '#ff6600';
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(box.xMin, box.yMin, box.width, box.height);
+                        ctx.fillStyle = color;
+                        ctx.font = 'bold 16px Arial';
+                        const confidence = face.score || 0.8;
+                        ctx.fillText(
+                            `Person ${idx + 1} (${Math.round(confidence * 100)}%)`,
+                            box.xMin,
+                            Math.max(box.yMin - 8, 18)
+                        );
+                    }
+                });
+                
+                const overlayColor = statusType === 'error' ? 'rgba(220, 53, 69, 0.92)' : 
+                                   statusType === 'warning' ? 'rgba(255, 193, 7, 0.92)' : 
+                                   'rgba(40, 167, 69, 0.92)';
+                ctx.fillStyle = overlayColor;
+                ctx.fillRect(10, 10, canvas.width - 20, 110);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 20px Arial';
+                ctx.fillText(status, 20, 40);
+                ctx.font = '15px Arial';
+                ctx.fillText(`⏱️ Time: ${formatTime(sessionTime)} | 📸 Screenshots: ${screenshotsCount}`, 20, 65);
+                ctx.fillText(`⚠️ Warnings: ${warningsCount} | 🚨 Violations: ${violationsCount + objectViolationsCount}`, 20, 88);
+                ctx.fillText(`👤 Faces: ${facesCount} | 📱 Objects: ${objectResult.prohibitedByCategory.size} | FPS: ${fps}`, 20, 108);
+            }, [status, statusType, sessionTime, screenshotsCount, warningsCount, violationsCount, objectViolationsCount, facesCount, fps]);
+            
+            const startCamera = async () => {
+                try {
+                    const constraints = {
+                        video: { 
+                            width: { min: 640, ideal: 1280, max: 1920 }, 
+                            height: { min: 480, ideal: 720, max: 1080 }, 
+                            frameRate: { min: 15, ideal: 30, max: 30 },
+                            facingMode: 'user'
+                        },
+                        audio: false
+                    };
+                    
+                    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    
+                    if (videoRef.current) {
+                        videoRef.current.srcObject = stream;
+                        streamRef.current = stream;
+                        
+                        videoRef.current.style.display = 'block';
+                        videoRef.current.style.visibility = 'visible';
+                        videoRef.current.style.opacity = '1';
+                        
+                        videoRef.current.setAttribute('playsinline', 'true');
+                        videoRef.current.setAttribute('webkit-playsinline', 'true');
+                        videoRef.current.muted = true;
+                        videoRef.current.volume = 0;
+                        
+                        return new Promise((resolve) => {
+                            let resolved = false;
+                            
+                            const tryPlay = async () => {
+                                if (resolved) return;
+                                try {
+                                    videoRef.current.play().then(() => {
+                                        if (!resolved && videoRef.current) {
+                                            resolved = true;
+                                            setTimeout(() => {
+                                                if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
+                                                    setCameraActive(true);
+                                                    addEvent('Camera activated successfully', 'success');
+                                                    addNotification('Camera is now active', 'success', 3000);
+                                                    resolve(true);
+                                                } else {
+                                                    setTimeout(() => {
+                                                        if (videoRef.current && videoRef.current.videoWidth > 0) {
+                                                            setCameraActive(true);
+                                                            addEvent('Camera activated successfully', 'success');
+                                                            resolve(true);
+                                                        } else {
+                                                            resolve(false);
+                                                        }
+                                                    }, 1000);
+                                                }
+                                            }, 800);
+                                        }
+                                    }).catch(err => {
+                                        console.error('Play failed:', err);
+                                        if (!resolved) {
+                                            resolved = true;
+                                            resolve(false);
+                                        }
+                                    });
+                                } catch (err) {
+                                    console.error('Play error:', err);
+                                    if (!resolved) {
+                                        resolved = true;
+                                        resolve(false);
+                                    }
+                                }
+                            };
+                            
+                            videoRef.current.onloadedmetadata = () => {
+                                tryPlay();
+                            };
+                            
+                            videoRef.current.onloadeddata = () => {
+                                if (!resolved) {
+                                    tryPlay();
+                                }
+                            };
+                            
+                            setTimeout(() => {
+                                if (!resolved) {
+                                    tryPlay();
+                                }
+                            }, 500);
+                            
+                            setTimeout(() => {
+                                if (!resolved && videoRef.current && videoRef.current.videoWidth > 0) {
+                                    resolved = true;
+                                    setCameraActive(true);
+                                    addEvent('Camera activated successfully', 'success');
+                                    resolve(true);
+                                } else if (!resolved) {
+                                    resolved = true;
+                                    resolve(false);
+                                }
+                            }, 4000);
+                        });
+                    }
+                } catch (error) {
+                    let msg = 'Camera error: ';
+                    if (error.name === 'NotAllowedError') msg += 'Permission denied';
+                    else if (error.name === 'NotFoundError') msg += 'No camera found';
+                    else if (error.name === 'NotReadableError') msg += 'Camera in use by another app';
+                    else msg += error.message;
+                    addNotification(msg, 'error');
+                    console.error('Camera error:', error);
+                    return false;
+                }
+            };
+            
+            const stopCamera = () => {
+                if (streamRef.current) {
+                    streamRef.current.getTracks().forEach(t => t.stop());
+                    streamRef.current = null;
+                }
+                if (videoRef.current) {
+                    videoRef.current.srcObject = null;
+                }
+                setCameraActive(false);
+            };
+            
+            const startMonitoring = async () => {
+                setCameraActive(true);
+                setStatus('Activating camera...');
+                await new Promise(r => setTimeout(r, 100));
+                
+                const ok = await startCamera();
+                if (ok) {
+                    setIsMonitoring(true);
+                    sessionStartRef.current = Date.now();
+                    setWarningsCount(0);
+                    setViolationsCount(0);
+                    setObjectViolationsCount(0);
+                    setScreenshotsCount(0);
+                    setEvents([]);
+                    setScreenshots([]);
+                    violationCooldownRef.current = {};
+                    fpsCounterRef.current = { frames: 0, lastTime: Date.now() };
+                    setStatus('Monitoring Started');
+                    addEvent('Monitoring session started', 'success');
+                    addNotification('Monitoring active - Stay in view', 'success');
+                } else {
+                    setCameraActive(false);
+                    setStatus('Camera activation failed');
+                }
+            };
+            
+            const stopMonitoring = () => {
+                const timers = violationTimersRef.current;
+                if (timers.faceAbsent) clearTimeout(timers.faceAbsent);
+                if (timers.multiplePersons) clearTimeout(timers.multiplePersons);
+                Object.values(timers.objects).forEach(t => {
+                    if (t && typeof t === 'object' && t.constructor === Object) {
+                    } else if (t) {
+                        clearTimeout(t);
+                    }
+                });
+                violationTimersRef.current = { faceAbsent: null, multiplePersons: null, objects: {} };
+                violationCooldownRef.current = {};
+                
+                if (detectionIntervalRef.current) {
+                    clearInterval(detectionIntervalRef.current);
+                    detectionIntervalRef.current = null;
+                }
+                if (drawIntervalRef.current) {
+                    clearInterval(drawIntervalRef.current);
+                    drawIntervalRef.current = null;
+                }
+                
+                setIsMonitoring(false);
+                stopCamera();
+                setStatus('Session ended');
+                setStatusType('normal');
+                setFps(0);
+                
+                const duration = sessionStartRef.current ? 
+                    Math.floor((Date.now() - sessionStartRef.current) / 1000) : 0;
+                addEvent(`Session ended - Duration: ${formatTime(duration)}`, 'success');
+                addNotification(`Session completed! ${formatTime(duration)} | Violations: ${violationsCount + objectViolationsCount}`, 'success', 8000);
+                sessionStartRef.current = null;
+            };
+            
+            const addEvent = useCallback((message, type = 'info') => {
+                const event = {
+                    id: Date.now() + Math.random(),
+                    message,
+                    type,
+                    timestamp: new Date().toLocaleTimeString()
+                };
+                setEvents(prev => [event, ...prev.slice(0, 49)]);
+            }, []);
+            
+            const formatTime = (seconds) => {
+                const m = Math.floor(seconds / 60);
+                const s = seconds % 60;
+                return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            };
+            
+            const downloadScreenshot = (shot) => {
+                const link = document.createElement('a');
+                link.href = shot.dataUrl;
+                link.download = `screenshot_${shot.type}_${shot.timestamp.replace(/[:.]/g, '-')}.jpg`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+            
+            const deleteScreenshot = (shotId) => {
+                setScreenshots(prev => prev.filter(s => s.id !== shotId));
+                setScreenshotsCount(prev => prev - 1);
+                addNotification('Screenshot deleted', 'success', 2000);
+            };
+            
+            return (
+                <div>
+                    <div className="header">
+                        <h1>🎯 Perfect AI Monitoring System</h1>
+                        <p>Advanced Face Detection + COCO-SSD Object Detection | Real-time Violation Tracking</p>
+                        <p style={{fontSize: '0.9rem', marginTop: '0.3rem'}}>Detects: Multiple People, Face Absence, Cell Phone, Laptop, Keyboard, Mouse, Books, TV, Remote, Tablet</p>
+                    </div>
+                    
+                    {notifications.map(n => (
+                        <div key={n.id} className={`notification ${n.type}`}>{n.message}</div>
+                    ))}
+                    
+                    {selectedScreenshot && (
+                        <div className="screenshot-modal" onClick={() => setSelectedScreenshot(null)}>
+                            <div className="screenshot-modal-content" onClick={e => e.stopPropagation()}>
+                                <button className="modal-close" onClick={() => setSelectedScreenshot(null)}>×</button>
+                                <h3>📸 Screenshot Details</h3>
+                                <p><strong>Type:</strong> {selectedScreenshot.type === 'camera' ? '📹 Camera Feed' : '🖥️ Full Screen'}</p>
+                                <p><strong>Reason:</strong> {selectedScreenshot.reason}</p>
+                                <p><strong>Event Type:</strong> {selectedScreenshot.eventType.toUpperCase()}</p>
+                                <p><strong>Timestamp:</strong> {new Date(selectedScreenshot.timestamp).toLocaleString()}</p>
+                                <img src={selectedScreenshot.dataUrl} alt="Screenshot" style={{marginTop: '1rem'}} />
+                                <div style={{marginTop: '1.5rem', display: 'flex', gap: '1rem', justifyContent: 'center'}}>
+                                    <button className="btn btn-primary" onClick={() => downloadScreenshot(selectedScreenshot)}>
+                                        💾 Download
+                                    </button>
+                                    <button className="btn btn-danger" onClick={() => {
+                                        deleteScreenshot(selectedScreenshot.id);
+                                        setSelectedScreenshot(null);
+                                    }}>
+                                        🗑️ Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    
+                    <div className="container">
+                        <div className="video-section">
+                            <div className="video-header">
+                                <h3>🎥 Live Camera Feed (HD)</h3>
+                                <span>{cameraActive ? '🟢 Active' : '⚫ Inactive'}</span>
+                            </div>
+                            
+                            <div className="video-container">
+                                {cameraActive ? (
+                                    <>
+                                        <video ref={videoRef} className="video-element" autoPlay playsInline muted />
+                                        <canvas ref={canvasRef} className="canvas-overlay" />
+                                    </>
+                                ) : (
+                                    <div className="video-placeholder">
+                                        {isInitializing ? (
+                                            <>
+                                                <div className="loading-spinner"></div>
+                                                <div style={{marginTop: '1rem', fontSize: '1.1rem'}}>Loading AI Models...</div>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div style={{fontSize: '4rem'}}>📹</div>
+                                                <div style={{fontSize: '1.3rem', marginTop: '1rem'}}>Click "Start Monitoring" to Begin</div>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            
+                            <div className="controls">
+                                <button className="btn btn-success" onClick={startMonitoring} disabled={isMonitoring || isInitializing}>
+                                    ▶️ Start Monitoring
+                                </button>
+                                <button className="btn btn-danger" onClick={stopMonitoring} disabled={!isMonitoring}>
+                                    ⏹️ Stop Monitoring
+                                </button>
+                                {!screenCaptureEnabled ? (
+                                    <button className="btn btn-warning" onClick={async () => {
+                                        const ok = await screenshotServiceRef.current.initializeScreenCapture();
+                                        if (ok) {
+                                            setScreenCaptureEnabled(true);
+                                            addNotification('Screen capture enabled - Full screenshots will be taken', 'success');
+                                            addEvent('Screen capture enabled', 'success');
+                                        } else {
+                                            addNotification('Screen capture denied or failed', 'error');
+                                        }
+                                    }} disabled={isInitializing}>
+                                        🖥️ Enable Screen Capture
+                                    </button>
+                                ) : (
+                                    <button className="btn btn-info" onClick={() => {
+                                        screenshotServiceRef.current.stopScreenCapture();
+                                        setScreenCaptureEnabled(false);
+                                        addNotification('Screen capture disabled', 'success');
+                                        addEvent('Screen capture disabled', 'success');
+                                    }}>
+                                        🖥️ Disable Screen Capture
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        
+                        <div className="control-panel">
+                            <h3>📊 Monitoring Dashboard</h3>
+                            
+                            <div className={`status-card ${statusType === 'error' ? 'error' : statusType === 'warning' ? 'warning' : ''}`}>
+                                <strong>Status:</strong> {status}
+                            </div>
+                            
+                            {isMonitoring && (
+                                <div className="performance-indicator">
+                                    <strong>⚡ Performance:</strong> {fps} FPS | Detection: Every 100ms | Drawing: Every 50ms
+                                </div>
+                            )}
+                            
+                            {screenCaptureEnabled && (
+                                <div className="screen-capture-status">
+                                    <strong>📺 Screen Capture:</strong> Active - Full screen screenshots enabled
+                                </div>
+                            )}
+                            
+                            <div className="sensitivity-control">
+                                <strong>🎯 Detection Sensitivity:</strong> {Math.round(detectionSensitivity * 100)}% - ULTRA HIGH
+                                <input 
+                                    type="range" 
+                                    min="0.15" 
+                                    max="0.5" 
+                                    step="0.05" 
+                                    value={detectionSensitivity}
+                                    onChange={(e) => setDetectionSensitivity(parseFloat(e.target.value))}
+                                    className="sensitivity-slider"
+                                    disabled={isMonitoring}
+                                />
+                                <div style={{fontSize: '0.85rem', marginTop: '0.5rem', color: '#666', fontWeight: 'bold'}}>
+                                    🔥 MAXIMUM MODE: 25% threshold (default)<br/>
+                                    Detects partial objects, edges, corners instantly!<br/>
+                                    Lower = Detects even tiny visible parts<br/>
+                                    ⚡ Optimized: 10 FPS detection, 20 FPS drawing
+                                </div>
+                            </div>
+                            
+                            <div className="info-box object">
+                                <strong>🔍 Ultra-Sensitive Object Detection:</strong>
+                                <div style={{fontSize: '0.85rem', marginTop: '0.5rem', lineHeight: '1.6'}}>
+                                    ✓ Model: COCO-SSD (MobileNet v2)<br/>
+                                    ✓ <strong>10 FPS</strong> detection (optimized)<br/>
+                                    ✓ <strong>20 FPS</strong> overlay rendering<br/>
+                                    ✓ <strong>100 objects</strong> scanned per frame<br/>
+                                    ✓ <strong>25% threshold</strong> - ultra-sensitive<br/>
+                                    ✓ <strong>20% threshold</strong> for prohibited items<br/>
+                                    ✓ Detects <strong>partial objects</strong>, edges, corners<br/>
+                                    ✓ GPU-accelerated via WebGL<br/>
+                                    ✓ <strong>Instant screenshot</strong> on detection<br/>
+                                    ✓ <strong>Zero delay</strong> evidence capture<br/>
+                                    ✓ <strong>Works on ALL devices</strong> - i3, i5, i7, Mac<br/>
+                                    ✓ Independent category tracking<br/>
+                                    ✓ <strong>1-second cooldown</strong> between same violations
+                                </div>
+                            </div>
+                            
+                            {prohibitedByCategory.size > 0 && (
+                                <div className="detected-list">
+                                    <strong>🚨 PROHIBITED ITEMS DETECTED ({prohibitedByCategory.size}):</strong>
+                                    <div style={{marginTop: '0.7rem'}}>
+                                        {Array.from(prohibitedByCategory.entries()).map(([category, objects]) => (
+                                            <div key={category} style={{marginBottom: '0.6rem'}}>
+                                                <div style={{fontWeight: 'bold', fontSize: '0.95rem', marginBottom: '0.3rem'}}>
+                                                    {category.replace('_', ' ').toUpperCase()}:
+                                                </div>
+                                                {objects.map((obj, i) => (
+                                                    <span key={i} className="object-badge">
+                                                        {obj.class} {Math.round(obj.score * 100)}%
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            
+                            <div className="stats-grid">
+                                <div className="stat-item">
+                                    <div className="stat-value">{warningsCount}</div>
+                                    <div className="stat-label">Face Warnings</div>
+                                </div>
+                                <div className="stat-item">
+                                    <div className="stat-value">{violationsCount}</div>
+                                    <div className="stat-label">Face Violations</div>
+                                </div>
+                                <div className="stat-item" style={{background: objectViolationsCount > 0 ? 'linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%)' : 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)'}}>
+                                    <div className="stat-value" style={{color: objectViolationsCount > 0 ? '#dc3545' : '#667eea'}}>
+                                        {objectViolationsCount}
+                                    </div>
+                                    <div className="stat-label">Object Violations</div>
+                                </div>
+                                <div className="stat-item">
+                                    <div className="stat-value">{screenshotsCount}</div>
+                                    <div className="stat-label">Screenshots</div>
+                                </div>
+                                <div className="stat-item">
+                                    <div className="stat-value">{formatTime(sessionTime)}</div>
+                                    <div className="stat-label">Session Time</div>
+                                </div>
+                                <div className="stat-item">
+                                    <div className="stat-value">{facePresent ? '✅' : '❌'}</div>
+                                    <div className="stat-label">Face Present</div>
+                                </div>
+                                <div className="stat-item">
+                                    <div className="stat-value" style={{color: facesCount > 1 ? '#dc3545' : facesCount === 1 ? '#28a745' : '#666'}}>
+                                        {facesCount}
+                                    </div>
+                                    <div className="stat-label">People Detected</div>
+                                </div>
+                                <div className="stat-item" style={{background: prohibitedByCategory.size > 0 ? 'linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%)' : 'linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%)'}}>
+                                    <div className="stat-value" style={{color: prohibitedByCategory.size > 0 ? '#dc3545' : '#667eea'}}>
+                                        {prohibitedByCategory.size}
+                                    </div>
+                                    <div className="stat-label">Prohibited Items</div>
+                                </div>
+                            </div>
+                            
+                            <div className="tech-stack">
+                                <h4 style={{marginBottom: '0.6rem'}}>🚀 Technology Stack</h4>
+                                <div style={{fontSize: '0.85rem', lineHeight: '1.7'}}>
+                                    <strong>Face Detection:</strong> TensorFlow.js MediaPipe<br/>
+                                    <strong>Object Detection:</strong> COCO-SSD MobileNet v2<br/>
+                                    <strong>Backend:</strong> WebGL GPU Acceleration<br/>
+                                    <strong>Resolution:</strong> 1280x720 HD<br/>
+                                    <strong>Detection Rate:</strong> 10 FPS (optimized)<br/>
+                                    <strong>Render Rate:</strong> 20 FPS (smooth overlay)<br/>
+                                    <strong>Max Objects:</strong> 100 per frame<br/>
+                                    <strong>Sensitivity:</strong> 25% base, 20% for prohibited<br/>
+                                    <strong>Optimization:</strong> Interval-based detection<br/>
+                                    <strong>Compatibility:</strong> All devices (i3/i5/i7/Mac)<br/>
+                                    <strong>Detectable Items:</strong> Phone, Laptop, Tablet, Keyboard, Mouse, Book, TV, Remote<br/>
+                                    <strong>Detection:</strong> Partial objects, edges, corners<br/>
+                                    <strong>Processing:</strong> 100% Client-side (No Server)
+                                </div>
+                            </div>
+                            
+                            {screenshots.length > 0 && (
+                                <div className="screenshot-section">
+                                    <h4>📸 Automatic Evidence Collection ({screenshots.length})</h4>
+                                    <p style={{fontSize: '0.85rem', color: '#666', marginTop: '0.5rem'}}>
+                                        Screenshots captured automatically on violations - Instant proof
+                                    </p>
+                                    <div className="screenshot-grid">
+                                        {screenshots.slice(0, 12).map((shot) => (
+                                            <div key={shot.id} className="screenshot-item" onClick={() => setSelectedScreenshot(shot)}>
+                                                <img src={shot.dataUrl} alt="Screenshot" className="screenshot-img" />
+                                                <div className="screenshot-info">
+                                                    <div><strong>{shot.type === 'camera' ? '📹 Camera' : '🖥️ Screen'}</strong></div>
+                                                    <div style={{fontSize: '0.75rem', color: shot.eventType === 'violation' ? '#dc3545' : shot.eventType === 'warning' ? '#ffc107' : '#17a2b8', fontWeight: 'bold'}}>
+                                                        {shot.eventType.toUpperCase()}
+                                                    </div>
+                                                    <div style={{fontSize: '0.7rem', color: '#6c757d'}}>
+                                                        {new Date(shot.timestamp).toLocaleTimeString()}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {screenshots.length > 12 && (
+                                        <div style={{textAlign: 'center', marginTop: '1rem', fontSize: '0.9rem', color: '#6c757d'}}>
+                                            ... and {screenshots.length - 12} more screenshot(s)
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            
+                            <h4 style={{marginTop: '1.5rem'}}>📜 Real-time Event Log</h4>
+                            <div className="event-log">
+                                {events.length === 0 ? (
+                                    <div className="event-item">System ready - Click Start to begin monitoring</div>
+                                ) : (
+                                    events.map((e) => (
+                                        <div key={e.id} className={`event-item ${e.type}`}>
+                                            <div>{e.message}</div>
+                                            <div className="event-timestamp">{e.timestamp}</div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PerfectMonitoringApp />);
+    </script>
+</body>
+</html>
